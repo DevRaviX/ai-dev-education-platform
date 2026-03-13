@@ -12,7 +12,9 @@ import quizRoutes from './api/routes/quiz';
 import pipelineRoutes from './api/routes/pipeline';
 import recommendationRoutes from './api/routes/recommendations';
 import analyticsRoutes from './api/routes/analytics';
+import authRoutes from './api/routes/auth';
 import { verifyToken } from './middleware/auth';
+import { initFactoryScheduler } from './services/factoryScheduler';
 
 declare global {
   namespace Express {
@@ -59,6 +61,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/lessons', lessonRoutes);
 
 // ── Protected Routes ─────────────────────────────────────────────────────────
+app.use(authRoutes);
 app.use('/api/progress', verifyToken, progressRoutes);
 app.use('/api/quiz', verifyToken, quizRoutes);
 app.use('/api/recommendations', verifyToken, recommendationRoutes);
@@ -82,4 +85,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 app.listen(PORT, () => {
   console.log(`🚀 Server running at http://localhost:${PORT}`);
   console.log(`📡 Health: http://localhost:${PORT}/api/health`);
+  
+  // Initialize Viral Factory Automation
+  initFactoryScheduler();
 });

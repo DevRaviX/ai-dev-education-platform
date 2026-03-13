@@ -25,11 +25,14 @@ interface CaptionStyle {
 }
 
 interface JobStatus {
-    status: 'pending' | 'audio_gen' | 'visuals_gen' | 'rendering' | 'uploading' | 'completed' | 'error';
+    status: 'pending' | 'discovering' | 'scripting' | 'audio_gen' | 'visuals_gen' | 'rendering' | 'uploading' | 'completed' | 'error';
     progress: number;
     message: string;
+    topic?: string;
     resultUrl?: string;
+    resultUrls?: string[];
     videoUrl?: string;
+    videoUrls?: string[];
     errorDetail?: string;
 }
 
@@ -81,9 +84,10 @@ const ShortsWorkflow: React.FC = () => {
     const [jobId, setJobId] = useState<string | null>(null);
     const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [abTest, setAbTest] = useState(false);
 
     // -- Paste Script Mode --
-    const [inputMode, setInputMode] = useState<'generate' | 'paste'>('generate');
+    const [inputMode, setInputMode] = useState<'generate' | 'paste' | 'auto'>('generate');
     const [pasteText, setPasteText] = useState('');
     const [pasteError, setPasteError] = useState<string | null>(null);
 
@@ -116,6 +120,21 @@ const ShortsWorkflow: React.FC = () => {
             setScript(res.data.script);
             setSelectedHookIndex(0);
             setStep(2);
+        } catch (err: any) {
+            setError(err.response?.data?.error || err.message);
+        } finally {
+            setIsGeneratingScript(false);
+        }
+    };
+
+    const handleAutoGenerate = async () => {
+        setIsGeneratingScript(true);
+        setError(null);
+        try {
+            const res = await axios.post(`${API_BASE_URL}/pipeline/auto-generate`, { abTest });
+            setTopic(res.data.topic);
+            setJobId(res.data.jobId);
+            setStep(3); // Jump straight to rendering!
         } catch (err: any) {
             setError(err.response?.data?.error || err.message);
         } finally {
@@ -170,6 +189,7 @@ const ShortsWorkflow: React.FC = () => {
                 script: scriptToSend,
                 captionStyle: selectedPreset === 'custom' ? captionStyle : undefined,
                 style: selectedPreset !== 'custom' ? selectedPreset : undefined,
+                abTest: false // Currently manual render only does 1 hook at a time in this UI
             });
             setJobId(res.data.jobId);
             setStep(3);
@@ -265,9 +285,131 @@ const ShortsWorkflow: React.FC = () => {
                 >
                     📋 Paste Script
                 </button>
+                <button 
+                    onClick={() => setInputMode('auto')}
+                    style={{
+                        padding: '8px 20px',
+                        borderRadius: '999px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        fontFamily: 'Inter, sans-serif',
+                        transition: 'all 0.2s ease',
+                        background: inputMode === 'auto' ? 'var(--accent-gradient)' : 'transparent',
+                        color: inputMode === 'auto' ? 'white' : 'var(--text-secondary)',
+                        boxShadow: inputMode === 'auto' ? '0 2px 10px rgba(99,102,241,0.3)' : 'none',
+                    }}
+                >
+                    🤖 Auto-Pilot
+                </button>
             </div>
 
-            {inputMode === 'generate' ? (
+            {inputMode === 'auto' ? (
+                <div 
+                    className={`workflow-step ${isGeneratingScript ? 'autopilot-processing' : ''}`}
+                    style={{ 
+                        padding: '40px 24px', 
+                        background: 'var(--glass-bg)', 
+                        borderRadius: '16px', 
+                        border: '1px solid var(--glass-border)', 
+                        textAlign: 'center',
+                        minHeight: '340px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transition: 'all 0.5s ease',
+                    }}
+                >
+                    {isGeneratingScript && <div className="radar-line" />}
+                    {isGeneratingScript && <div className="processing-orbit" />}
+                    
+                    <div className="processing-core" style={{ marginBottom: '24px' }}>
+                        {isGeneratingScript ? '🛰️' : '🤖'}
+                    </div>
+
+                    <h4 style={{ color: 'var(--text-primary)', marginBottom: '12px', fontSize: '1.4rem', fontWeight: 800 }}>
+                        {isGeneratingScript ? 'AI Auto-Pilot Working...' : 'Total Automation'}
+                    </h4>
+
+                    <p style={{ 
+                        color: 'var(--text-secondary)', 
+                        marginBottom: '32px', 
+                        maxWidth: '480px', 
+                        margin: '0 auto 32px auto', 
+                        lineHeight: '1.6',
+                        fontSize: '0.95rem'
+                    }}>
+                        {isGeneratingScript 
+                            ? "Connecting to global trend sensors... Our Discovery Agent is finding a viral topic and drafting a high-retention script for you."
+                            : "Launch the AI Content Factory. The system will automatically discover a trending tech topic, produce the script, design the thumbnail, and render the final masterpiece."}
+                    </p>
+
+                    {!isGeneratingScript ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center' }}>
+                            <div 
+                                onClick={() => setAbTest(!abTest)}
+                                style={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    gap: '12px', 
+                                    padding: '10px 20px', 
+                                    background: abTest ? 'rgba(99, 102, 241, 0.15)' : 'rgba(255,255,255,0.05)',
+                                    borderRadius: '12px',
+                                    border: '1px solid',
+                                    borderColor: abTest ? 'var(--accent-primary)' : 'var(--glass-border)',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.2s ease',
+                                    marginBottom: '8px'
+                                }}
+                            >
+                                <div style={{ 
+                                    width: '20px', 
+                                    height: '20px', 
+                                    borderRadius: '4px', 
+                                    border: '2px solid var(--accent-primary)',
+                                    background: abTest ? 'var(--accent-primary)' : 'transparent',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: '12px',
+                                    color: 'white'
+                                }}>
+                                    {abTest && '✓'}
+                                </div>
+                                <div style={{ textAlign: 'left' }}>
+                                    <div style={{ fontWeight: 700, fontSize: '0.9rem', color: abTest ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                                        Hook A/B Testing
+                                    </div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                        Render 3 variations with unique viral hooks
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button 
+                                className="btn btn-primary" 
+                                style={{ 
+                                    padding: '14px 48px', 
+                                    fontSize: '1.1rem',
+                                    borderRadius: '999px',
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.05em'
+                                }} 
+                                onClick={handleAutoGenerate}
+                            >
+                                Launch Auto-Pilot 🚀
+                            </button>
+                        </div>
+                    ) : (
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', color: 'var(--accent-cyan)', fontWeight: 600 }}>
+                            <span className="skeleton" style={{ width: '12px', height: '12px', borderRadius: '50%' }} />
+                            <span>PROCESSING SENSORS...</span>
+                        </div>
+                    )}
+                </div>
+            ) : inputMode === 'generate' ? (
                 <>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: '12px' }}>
                         Enter a topic and let AI generate a viral script for you.
@@ -658,97 +800,244 @@ const ShortsWorkflow: React.FC = () => {
     };
 
     // =================== STEP 3 ===================
-    const renderStep3 = () => (
-        <div className="workflow-step animate-fade-in-up">
-            <h3>Step 3: Rendering Video</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>
-                Your video is being generated in the background. Please wait...
-            </p>
-            
-            {jobStatus && (
-                <div style={{ background: 'var(--bg-card)', padding: '24px', borderRadius: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                        <span style={{ fontWeight: 600, color: 'var(--primary)' }}>{jobStatus.message}</span>
-                        <span>{jobStatus.progress}%</span>
+    const renderStep3 = () => {
+        const steps = [
+            { id: 'discovering', label: 'Trend Discovery', icon: '🔍' },
+            { id: 'scripting', label: 'AI Scriptwriting', icon: '✍️' },
+            { id: 'audio_gen', label: 'Voice Synthesis', icon: '🎙️' },
+            { id: 'visuals_gen', label: 'Visual Sourcing', icon: '🎬' },
+            { id: 'rendering', label: 'Studio Rendering', icon: '⚙️' },
+            { id: 'uploading', label: 'YouTube Publishing', icon: '🚀' },
+        ];
+
+        const getStatusIndex = (status: string) => {
+            const index = steps.findIndex(s => s.id === status);
+            return index === -1 ? (status === 'completed' ? steps.length : 0) : index;
+        };
+
+        const currentStepIndex = jobStatus ? getStatusIndex(jobStatus.status) : 0;
+
+        return (
+            <div className="workflow-step animate-fade-in-up">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+                    <div>
+                        <h3 style={{ fontSize: '1.5rem', marginBottom: '4px' }}>Mission Control</h3>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                                {inputMode === 'auto' ? 'AI Auto-Pilot is executing the full pipeline.' : 'Processing your custom short...'}
+                            </p>
+                            {jobStatus?.topic && jobStatus.topic !== 'Discovering...' && (
+                                <span style={{ 
+                                    padding: '2px 8px', 
+                                    background: 'rgba(99, 102, 241, 0.2)', 
+                                    border: '1px solid var(--accent-primary)', 
+                                    borderRadius: '4px', 
+                                    fontSize: '0.75rem', 
+                                    fontWeight: 700,
+                                    color: 'var(--accent-cyan)'
+                                }}>
+                                    TARGET: {jobStatus.topic.toUpperCase()}
+                                </span>
+                            )}
+                        </div>
                     </div>
-                    <div style={{ width: '100%', height: '8px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px', overflow: 'hidden' }}>
-                        <div style={{ 
-                            width: `${jobStatus.progress}%`, 
-                            height: '100%', 
-                            background: 'var(--accent-gradient)',
-                            transition: 'width 0.5s ease'
-                        }} />
-                    </div>
-                    {jobStatus.status === 'error' && (
-                         <div className="error-banner" style={{ marginTop: '16px' }}>Error: {jobStatus.errorDetail}</div>
+                    {jobStatus?.status !== 'completed' && jobStatus?.status !== 'error' && (
+                        <div className="skeleton" style={{ width: '40px', height: '40px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
+                            ⌛
+                        </div>
                     )}
                 </div>
-            )}
-        </div>
-    );
+                
+                <div style={{ display: 'grid', gap: '12px', marginBottom: '32px' }}>
+                    {steps.map((step, index) => {
+                        const isCompleted = index < currentStepIndex || (jobStatus?.status === 'completed');
+                        const isActive = index === currentStepIndex && jobStatus?.status !== 'completed' && jobStatus?.status !== 'error';
+                        
+                        return (
+                            <div key={step.id} style={{ 
+                                display: 'flex', 
+                                alignItems: 'center', 
+                                gap: '16px', 
+                                padding: '16px', 
+                                background: isActive ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-card)',
+                                borderRadius: '12px',
+                                border: '1px solid',
+                                borderColor: isActive ? 'var(--accent-primary)' : (isCompleted ? 'rgba(16, 185, 129, 0.3)' : 'var(--glass-border)'),
+                                transition: 'all 0.3s ease',
+                                opacity: index > currentStepIndex && jobStatus?.status !== 'completed' ? 0.5 : 1,
+                                transform: isActive ? 'scale(1.02)' : 'scale(1)',
+                            }}>
+                                <div style={{ 
+                                    width: '32px', 
+                                    height: '32px', 
+                                    borderRadius: '50%', 
+                                    background: isCompleted ? 'var(--accent-green)' : (isActive ? 'var(--accent-gradient)' : 'rgba(255,255,255,0.05)'),
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: '14px',
+                                    color: isCompleted ? '#fff' : (isActive ? '#fff' : 'var(--text-muted)'),
+                                    boxShadow: isActive ? '0 0 15px rgba(99, 102, 241, 0.4)' : 'none'
+                                }}>
+                                    {isCompleted ? '✓' : step.icon}
+                                </div>
+                                <div style={{ flex: 1 }}>
+                                    <div style={{ 
+                                        fontWeight: 700, 
+                                        fontSize: '0.95rem',
+                                        color: isActive ? 'var(--text-primary)' : (isCompleted ? 'var(--accent-green)' : 'var(--text-secondary)')
+                                    }}>
+                                        {step.label}
+                                    </div>
+                                    {isActive && (
+                                        <div className="animate-pulse" style={{ fontSize: '0.75rem', color: 'var(--accent-cyan)', fontWeight: 600, marginTop: '2px', textTransform: 'uppercase' }}>
+                                            {jobStatus?.message || 'In Progress...'}
+                                        </div>
+                                    )}
+                                </div>
+                                {isActive && (
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--accent-primary)' }}>
+                                        {jobStatus?.progress}%
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {jobStatus && (
+                    <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                            <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Global Progress</span>
+                            <span style={{ fontWeight: 800, color: 'var(--accent-primary)' }}>{jobStatus.progress}%</span>
+                        </div>
+                        <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.05)', borderRadius: '3px', overflow: 'hidden' }}>
+                            <div style={{ 
+                                width: `${jobStatus.progress}%`, 
+                                height: '100%', 
+                                background: 'var(--accent-gradient)',
+                                transition: 'width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                                boxShadow: '0 0 10px rgba(99, 102, 241, 0.5)'
+                            }} />
+                        </div>
+                        {jobStatus.status === 'error' && (
+                             <div className="error-banner" style={{ marginTop: '16px' }}>
+                                <strong>System Error:</strong> {jobStatus.errorDetail}
+                                <div style={{ marginTop: '8px' }}>
+                                    <button className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => setStep(1)}>
+                                        Back to Hangar
+                                    </button>
+                                </div>
+                             </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     // =================== STEP 4 ===================
-    const renderStep4 = () => (
-        <div className="workflow-step animate-fade-in-up" style={{ textAlign: 'center', padding: '24px 0' }}>
-            {jobStatus?.status === 'completed' && jobStatus?.resultUrl ? (
-                <>
-                    <div style={{ fontSize: '48px', marginBottom: '16px' }}>🎉</div>
-                    <h3>Short Successfully Published!</h3>
-                    <p style={{ color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                        Your video has been rendered and uploaded to YouTube.
+    const renderStep4 = () => {
+        const videos = jobStatus?.videoUrls || (jobStatus?.videoUrl ? [jobStatus.videoUrl] : []);
+        const youtubeUrls = jobStatus?.resultUrls || (jobStatus?.resultUrl ? [jobStatus.resultUrl] : []);
+
+        return (
+            <div className="workflow-step animate-fade-in-up">
+                <div style={{ textAlign: 'center', marginBottom: '32px' }}>
+                    <div style={{ fontSize: '3rem', marginBottom: '16px' }}>🎉</div>
+                    <h3 style={{ fontSize: '1.8rem', marginBottom: '8px' }}>Mission Accomplished!</h3>
+                    <p style={{ color: 'var(--text-secondary)' }}>
+                        {videos.length > 1 
+                            ? `Your AI Factory successfully produced ${videos.length} viral variations.` 
+                            : 'Your viral masterpiece is ready for the world.'}
                     </p>
+                </div>
 
-                    {jobStatus?.videoUrl && (
-                        <div style={{ margin: '0 auto 24px', maxWidth: '300px', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.1)' }}>
-                            <video src={`${jobStatus.videoUrl}?t=${Date.now()}`} autoPlay loop muted controls style={{ width: '100%', display: 'block' }} />
+                <div style={{ 
+                    display: 'grid', 
+                    gridTemplateColumns: videos.length > 1 ? 'repeat(auto-fit, minmax(280px, 1fr))' : '1fr', 
+                    gap: '24px', 
+                    marginBottom: '40px',
+                    maxWidth: videos.length === 1 ? '400px' : '100%',
+                    margin: videos.length === 1 ? '0 auto 40px auto' : '0 0 40px 0'
+                }}>
+                    {videos.map((url, idx) => (
+                        <div key={idx} style={{ 
+                            background: 'var(--bg-card)', 
+                            borderRadius: '16px', 
+                            overflow: 'hidden', 
+                            border: '1px solid var(--glass-border)',
+                            boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
+                            transform: 'translateY(0)',
+                            transition: 'transform 0.3s ease'
+                        }} className="hover-lift">
+                            <div style={{ position: 'relative' }}>
+                                <video 
+                                    src={url} 
+                                    controls 
+                                    style={{ width: '100%', aspectRatio: '9/16', background: '#000', display: 'block' }}
+                                />
+                                {videos.length > 1 && (
+                                    <div style={{ 
+                                        position: 'absolute', 
+                                        top: '12px', 
+                                        left: '12px', 
+                                        padding: '4px 12px', 
+                                        background: 'var(--accent-gradient)', 
+                                        borderRadius: '20px', 
+                                        fontSize: '0.7rem', 
+                                        fontWeight: 800,
+                                        boxShadow: '0 4px 10px rgba(0,0,0,0.5)',
+                                        color: 'white',
+                                        textTransform: 'uppercase'
+                                    }}>
+                                        Variation {String.fromCharCode(65 + idx)}
+                                    </div>
+                                )}
+                            </div>
+                            
+                            <div style={{ padding: '20px' }}>
+                                <div style={{ display: 'flex', gap: '8px', flexDirection: 'column' }}>
+                                    <a 
+                                        href={url} 
+                                        download={`variation_${idx}.mp4`}
+                                        className="btn btn-ghost" 
+                                        style={{ width: '100%', justifyContent: 'center', fontSize: '0.85rem' }}
+                                    >
+                                        💾 Download Video
+                                    </a>
+                                    {youtubeUrls[idx] && (
+                                        <a 
+                                            href={youtubeUrls[idx]} 
+                                            target="_blank" 
+                                            rel="noreferrer"
+                                            className="btn btn-primary" 
+                                            style={{ width: '100%', justifyContent: 'center', fontSize: '0.85rem', background: '#FF0000', border: 'none' }}
+                                        >
+                                            📺 View on YouTube
+                                        </a>
+                                    )}
+                                </div>
+                            </div>
                         </div>
-                    )}
+                    ))}
+                </div>
 
-                    <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap', marginBottom: '16px' }}>
-                        <a href={jobStatus.resultUrl} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ display: 'inline-flex' }}>
-                            Watch on YouTube
-                        </a>
-                        {jobStatus?.videoUrl && (
-                             <a href={`${jobStatus.videoUrl}?download=true`} download="my-ai-short.mp4" className="btn btn-ghost" style={{ display: 'inline-flex' }}>
-                                 💾 Save Video
-                             </a>
-                        )}
-                    </div>
-                </>
-            ) : (
-                <>
-                    <div style={{ fontSize: '48px', marginBottom: '16px' }}>🎞️</div>
-                    <h3>Render Complete!</h3>
-                    <p style={{ color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                        Preview your generated short below before publishing.
-                    </p>
-
-                    {jobStatus?.videoUrl && (
-                        <div style={{ margin: '0 auto 24px', maxWidth: '300px', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.1)' }}>
-                            <video src={jobStatus.videoUrl} autoPlay loop muted controls style={{ width: '100%', display: 'block' }} />
-                        </div>
-                    )}
-
-                    <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                        {jobStatus?.videoUrl && (
-                             <a href={jobStatus.videoUrl} download="my-ai-short.mp4" className="btn btn-ghost" style={{ display: 'inline-flex' }}>
-                                 💾 Save Video
-                             </a>
-                        )}
-                        <button className="btn btn-primary" onClick={handleUpload} disabled={isUploading}>
-                            {isUploading ? 'Uploading...' : '🚀 Upload Now'}
-                        </button>
-                    </div>
-                    {error && <div className="error-banner" style={{ marginTop: '16px' }}>{error}</div>}
-                </>
-            )}
-
-            <br/><br/>
-            <button className="btn btn-ghost" onClick={() => { setStep(1); setTopic(''); setScript(null); setJobId(null); setJobStatus(null); }}>
-                Create Another Short
-            </button>
-        </div>
-    );
+                <div style={{ textAlign: 'center' }}>
+                    <button className="btn btn-ghost" onClick={() => {
+                        setStep(1);
+                        setJobId(null);
+                        setJobStatus(null);
+                        setTopic('');
+                        setScript(null);
+                        setAbTest(false);
+                    }}>
+                        Start New Mission 🛸
+                    </button>
+                </div>
+            </div>
+        );
+    };
 
     return (
         <div className="shorts-workflow-container" style={{ 

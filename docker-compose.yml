@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # MongoDB for persistent storage
+  mongodb:
+    image: mongo:latest
+    container_name: ai-dev-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+
+  # Redis for BullMQ task queue
+  redis:
+    image: redis:alpine
+    container_name: ai-dev-redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  # Backend Node.js service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-dev-backend
+    restart: always
+    depends_on:
+      - mongodb
+      - redis
+    ports:
+      - "3001:3001"
+    env_file:
+      - ./backend/.env
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/ai-dev-platform
+      - REDIS_URL=redis://redis:6379
+      - FFMPEG_PATH=ffmpeg
+    volumes:
+      - ./backend/temp_shorts_jobs:/app/temp_shorts_jobs
+      - ./backend/temp_shorts_render:/app/temp_shorts_render
+      - ./backend/public/videos:/app/public/videos
+
+  # Frontend React service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_API_URL=http://localhost:3001/api
+    container_name: ai-dev-frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  mongodb_data:

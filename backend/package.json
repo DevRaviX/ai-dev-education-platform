@@ -7,9 +7,12 @@
     "start": "ts-node --transpile-only src/app.ts",
     "dev": "ts-node-dev --respawn --transpile-only src/app.ts",
     "build": "tsc",
-    "test": "jest"
+    "start:prod": "node dist/app.js",
+    "test": "jest",
+    "prebuild": "rm -rf dist"
   },
   "dependencies": {
+    "@types/sharp": "^0.31.1",
     "axios": "^1.6.0",
     "bcrypt": "^5.1.0",
     "bullmq": "^4.14.0",
@@ -18,13 +21,15 @@
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "fluent-ffmpeg": "^2.1.3",
+    "google-trends-api": "^4.9.2",
     "googleapis": "^128.0.0",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.0",
     "mongoose": "^7.6.0",
     "node-cron": "^4.2.1",
     "pexels": "^1.4.0",
-    "redis": "^4.6.0"
+    "redis": "^4.6.0",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@types/bcrypt": "^5.0.2",

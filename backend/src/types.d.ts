@@ -5,3 +5,5 @@ declare global {
     }
   }
 }
+
+declare module 'google-trends-api';

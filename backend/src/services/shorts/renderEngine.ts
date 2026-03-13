@@ -41,14 +41,15 @@ const buildSubtitleStyle = (config?: CaptionStyleConfig, preset?: 'classic' | 'p
         const outlineW = config.outlineWidth ?? 4;
         const shadowVal = config.shadow ?? 0;
         const align = config.alignment ?? 2;
-        const marginV = config.marginBottom ?? 120;
-        return `FontName=${font},FontSize=${size},PrimaryColour=${primary},OutlineColour=${outline},BorderStyle=1,Outline=${outlineW},Shadow=${shadowVal},Alignment=${align},MarginV=${marginV}`;
+        const marginV = align === 5 ? 0 : (config.marginBottom ?? 120);
+        const marginH = 60; // Horizontal margin to prevent text touching edges
+        return `FontName=${font},FontSize=${size},PrimaryColour=${primary},OutlineColour=${outline},BorderStyle=1,Outline=${outlineW},Shadow=${shadowVal},Alignment=${align},MarginV=${marginV},MarginL=${marginH},MarginR=${marginH}`;
     }
 
     // Otherwise use presets
     const styles: Record<string, string> = {
-        premium: "FontName=Arial,FontSize=32,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Alignment=2,MarginV=120",
-        classic: "FontName=Arial,FontSize=32,PrimaryColour=&H003DD9FF&,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Alignment=5,MarginV=0"
+        premium: "FontName=Arial,FontSize=32,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000,BorderStyle=1,Outline=4,Alignment=2,MarginV=120,MarginL=60,MarginR=60",
+        classic: "FontName=Arial,FontSize=32,PrimaryColour=&H003DD9FF&,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Alignment=5,MarginV=0,MarginL=60,MarginR=60"
     };
     return styles[preset || 'premium'] || styles.premium;
 };
@@ -56,12 +57,15 @@ const buildSubtitleStyle = (config?: CaptionStyleConfig, preset?: 'classic' | 'p
 export const renderShort = async (
     sceneCount: number, workDir: string, outputFilename: string, 
     style: 'classic' | 'premium' = 'premium',
-    customStyle?: CaptionStyleConfig
+    customStyle?: CaptionStyleConfig,
+    hookFilenamePrefix: string = 'scene'
 ): Promise<RenderResult> => {
     const sceneVideos: string[] = [];
 
     for (let i = 0; i < sceneCount; i++) {
-        const scenePath = await renderScene(i, workDir, style, customStyle);
+        // Use custom prefix for the first scene (the hook)
+        const prefix = i === 0 ? hookFilenamePrefix : 'scene';
+        const scenePath = await renderScene(i, workDir, style, customStyle, prefix);
         sceneVideos.push(scenePath);
     }
 
@@ -72,13 +76,14 @@ export const renderShort = async (
 export const renderScene = async (
     sceneIndex: number, workDir: string, 
     style: 'classic' | 'premium' = 'premium',
-    customStyle?: CaptionStyleConfig
+    customStyle?: CaptionStyleConfig,
+    filenamePrefix: string = 'scene'
 ): Promise<string> => {
     const ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg';
-    const audioPath = path.join(workDir, `scene_${sceneIndex}.mp3`);
-    const videoPath = path.join(workDir, `background_${sceneIndex}.mp4`);
-    const vttPath = path.join(workDir, `scene_${sceneIndex}.vtt`);
-    const outputPath = path.join(workDir, `rendered_scene_${sceneIndex}.mp4`);
+    const audioPath = path.join(workDir, `${filenamePrefix}_${sceneIndex}.mp3`);
+    const videoPath = path.join(workDir, `background_${filenamePrefix === 'scene' ? '' : filenamePrefix + '_'}${sceneIndex}.mp4`);
+    const vttPath = path.join(workDir, `${filenamePrefix}_${sceneIndex}.vtt`);
+    const outputPath = path.join(workDir, `rendered_${filenamePrefix}_${sceneIndex}.mp4`);
     
     const vttFilename = path.basename(vttPath);
     const bgInput = path.basename(videoPath);
@@ -87,7 +92,7 @@ export const renderScene = async (
 
     const subtitleStyle = buildSubtitleStyle(customStyle, style);
 
-    console.log(`Rendering scene ${sceneIndex} [Style: ${customStyle ? 'custom' : style}]...`);
+    console.log(`Rendering scene ${sceneIndex} (Prefix: ${filenamePrefix}) [Style: ${customStyle ? 'custom' : style}]...`);
 
     let filterComplex = `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,zoompan=z='min(zoom+0.0015,1.5)':d=1:x='iw/2-(iw/zoom)/2':y='ih/2-(ih/zoom)/2':s=1080x1920:fps=30[bg];`;
     filterComplex += `[bg]subtitles=filename=${vttFilename}:force_style='${subtitleStyle}'[outv]`;

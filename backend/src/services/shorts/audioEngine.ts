@@ -14,10 +14,31 @@ export interface AudioOutput {
 // Initialize TTS provider via factory (swappable via TTS_PROVIDER env var)
 const ttsProvider: TTSProvider = createTTSProvider();
 
-export const generateAudioFiles = async (script: ScriptOutput, outputDir: string): Promise<AudioOutput[]> => {
+export const generateSceneAudio = async (
+    scene: ContentScene, 
+    outputDir: string, 
+    sceneIndex: number, 
+    filenamePrefix: string = 'scene'
+): Promise<AudioOutput> => {
     const voice = process.env.TTS_VOICE || 'en-US-GuyNeural';
     const rate = process.env.TTS_RATE || '+15%'; 
     
+    const audioPath = path.join(outputDir, `${filenamePrefix}_${sceneIndex}.mp3`);
+    const vttPath = path.join(outputDir, `${filenamePrefix}_${sceneIndex}.vtt`);
+    
+    console.log(`[AudioEngine] Generating audio for ${filenamePrefix} ${sceneIndex} via ${ttsProvider.name}...`);
+    await ttsProvider.synthesize(scene.text, audioPath, vttPath, { voice, rate });
+    
+    return {
+        sceneIndex,
+        audioPath,
+        vttPath,
+        keyword: scene.keyword,
+        text: scene.text
+    };
+};
+
+export const generateAudioFiles = async (script: ScriptOutput, outputDir: string): Promise<AudioOutput[]> => {
     if (!fs.existsSync(outputDir)) {
         fs.mkdirSync(outputDir, { recursive: true });
     }
@@ -27,20 +48,9 @@ export const generateAudioFiles = async (script: ScriptOutput, outputDir: string
     const results: AudioOutput[] = [];
     
     for (let i = 0; i < scenes.length; i++) {
-        const scene = scenes[i];
-        const audioPath = path.join(outputDir, `scene_${i}.mp3`);
-        const vttPath = path.join(outputDir, `scene_${i}.vtt`);
-        
         try {
-            console.log(`[AudioEngine] Generating audio for scene ${i} via ${ttsProvider.name}...`);
-            await ttsProvider.synthesize(scene.text, audioPath, vttPath, { voice, rate });
-            results.push({
-                sceneIndex: i,
-                audioPath,
-                vttPath,
-                keyword: scene.keyword,
-                text: scene.text
-            });
+            const result = await generateSceneAudio(scenes[i], outputDir, i);
+            results.push(result);
         } catch (error) {
             console.error(`Error generating audio for scene ${i}:`, error);
             throw error;

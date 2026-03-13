@@ -32,9 +32,16 @@ export const generateShortsScript = async (topic: string): Promise<ScriptOutput>
         try {
             console.log(`[ScriptEngine] Starting Writer Pass for topic: ${topic}`);
             const writerPrompt = `You are an expert YouTube Shorts scriptwriter for the "Coding facts and AI news" niche. 
-Generate a fast-paced script about: ${topic}.
-Focus on a strong hook, quick informative body paragraphs, and a call to action.
-Do not format as JSON yet, just write the raw text for the voiceover.`;
+Generate a fast-paced, high-retention script about: ${topic}.
+
+Rules for the Title:
+- It MUST trigger curiosity or use a 'curiosity gap'.
+- Avoid generic titles like "AI Is Coming For Your Job".
+- Use styles like: "AI Won't Replace Developers… But This Will" or "Developers Who Ignore AI Will Disappear".
+
+Rules for the Content:
+- Focus on a strong hook (first 2 seconds), quick informative body paragraphs, and a call to action.
+- Do not format as JSON yet, just write the raw text for the voiceover.`;
             
             const writerResponse = await callLLM(writerPrompt);
 
@@ -59,10 +66,11 @@ ${criticResponse}
 Based on this harsh feedback, REWRITE the script to be absolutely perfect for the "Coding facts and AI news" niche.
 
 Rules for the FINAL script format:
-1. **The Hook (Scene 1)**: Must stop the scroll and provide "click confirmation".
-2. **Scene Length**: Each scene must be punchy and last only 2-3 seconds.
-3. **Text Limit**: ABSOLUTELY MAX 2 lines of text per scene (approx 8-10 words). This is critical for mobile readability.
-4. **Pacing**: Use "Pattern Interrupt" style. Break the information into fast, logical steps.
+1. **The Hook (Scene 1)**: Must be a STOPS-THE-SCROLL hook. Use shock, mystery, or a direct threat/benefit to the developer's career. Examples: "AI just changed programming forever", "Your coding job is about to change", "Stop using X right now".
+2. **Confirmation**: Scene 2 must provide "Click Confirmation" — immediately prove the hook wasn't clickbait.
+3. **Scene Length**: Each scene must be punchy and last only 2-3 seconds.
+4. **Text Limit**: ABSOLUTELY MAX 2 lines of text per scene (approx 8-10 words). Critical for mobile readability.
+5. **Pacing**: Use "Pattern Interrupt" style. Break the information into fast, logical steps.
 
 The output must be pure JSON matching this exact structure:
 {

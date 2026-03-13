@@ -17,6 +17,7 @@ import { renderScene, renderFinalVideo, renderDraftPreview, CaptionStyleConfig }
 import { generateAudioFiles } from '../../services/shorts/audioEngine';
 import { generateVisuals } from '../../services/shorts/visualEngine';
 import { schedulePublish, getScheduledPosts, cancelScheduledPost } from '../../services/scheduleService';
+import { getTrendingTopics } from '../../services/discoveryEngine';
 
 const router = Router();
 
@@ -140,6 +141,41 @@ router.get('/topics', async (_req: Request, res: Response) => {
     res.json({ topics: topics.slice(0, 20) });
   } catch (err: any) {
     res.status(500).json({ error: 'Topic discovery failed', message: err.message });
+  }
+});
+
+/**
+ * POST /api/pipeline/auto-generate
+ * Automatically discovers a trending topic, generates a script, and queues a render.
+ */
+router.post('/auto-generate', async (req: Request, res: Response) => {
+  try {
+    console.log('[Pipeline] Auto-generate triggered (delegating to worker)');
+    
+    // We start the job immediately. The worker will handle discovery if no topic is provided.
+    const topic = '';
+    const script = null;
+    const options = {
+        autoDiscover: true, // Trigger automation flow in worker
+        style: req.body.style || 'premium',
+        captionStyle: req.body.captionStyle,
+        abTest: req.body.abTest === true
+    };
+    
+    // Add job to queue
+    const job = await videoQueue.add('render-short', { 
+      topic, 
+      script, 
+      options 
+    });
+    res.json({
+        success: true,
+        message: req.body.abTest ? 'Auto-pilot initialized with A/B Testing' : 'Auto-pilot initialized',
+        jobId: job.id
+    });
+  } catch (err: any) {
+    console.error('[Pipeline] Auto-generate error:', err.message);
+    res.status(500).json({ error: 'Auto-generation failed', message: err.message });
   }
 });
 

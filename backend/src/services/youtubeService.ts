@@ -12,6 +12,7 @@ export interface YouTubeUploadParams {
     description: string;
     tags?: string[];
     privacyStatus?: 'public' | 'private' | 'unlisted';
+    thumbnailPath?: string;
 }
 
 export const uploadToYouTube = async (params: YouTubeUploadParams): Promise<string> => {
@@ -56,6 +57,23 @@ export const uploadToYouTube = async (params: YouTubeUploadParams): Promise<stri
 
         const videoId = response.data.id;
         console.log(`Upload successful! Video ID: ${videoId}`);
+
+        if (params.thumbnailPath && videoId) {
+            try {
+                console.log(`Uploading thumbnail for video ${videoId}...`);
+                await youtube.thumbnails.set({
+                    videoId: videoId,
+                    media: {
+                        body: fs.createReadStream(params.thumbnailPath)
+                    }
+                });
+                console.log(`Thumbnail upload successful!`);
+            } catch (thumbError: any) {
+                console.error(`Thumbnail upload failed for video ${videoId}:`, thumbError.message);
+                // We don't throw here, because the video upload already succeeded.
+            }
+        }
+
         return `https://www.youtube.com/shorts/${videoId}`;
     } catch (error) {
         console.error('Error uploading to YouTube:', error);
