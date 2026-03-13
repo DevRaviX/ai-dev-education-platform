@@ -20,10 +20,14 @@ The backend is built using TypeScript and provides an API for managing lessons, 
   - `userController.ts`: Manages user data.
   - `progressController.ts`: Manages user progress data.
 
-- **src/services**: Contains services for generating lessons and videos.
+- **src/services**: Contains services for generating core education content.
   - `lessonGenerator.ts`: Functions to generate lessons using AI.
   - `videoGenerator.ts`: Functions to create videos from lesson content.
   - `aiService.ts`: Functions to interact with the AI model.
+  
+- **src/services/shorts & long**: Advanced YouTube Automation engines.
+  - `shorts/scriptEngine.ts`: Implements the **Writer & Harsh Critic** dual-prompt workflow for high-retention scripts.
+  - `long/storyEngine.ts`: Specialized engine for scaffolded long-form "Browseable" video content.
 
 - **src/models**: Defines the data models for lessons, users, and progress.
   - `Lesson.ts`: Lesson model.
@@ -46,6 +50,9 @@ The frontend is built using React and provides a user interface for interacting 
   - `LessonCard.tsx`: Displays a card for each lesson.
   - `VideoPlayer.tsx`: Handles video playback.
   - `ProgressTracker.tsx`: Displays user progress.
+  - `ShortsWorkflow.tsx`: Interactive studio for creating AI Shorts.
+  - `LongFormWorkflow.tsx`: Studio scaffold for creating long-form educational videos.
+  - `ShortsLibrary.tsx`: Management dashboard for rendered drafts.
 
 - **src/pages**: Contains the main pages of the application.
   - `Dashboard.tsx`: Main dashboard for users.
@@ -94,12 +101,22 @@ To get started with the project, follow these steps:
    npm start
    ```
 
-## Features
+## Key Features
 
-- Automated lesson generation using AI.
-- Video content creation for each lesson.
-- User authentication and profile management.
-- Progress tracking for users to monitor their learning journey.
+- **Automated Lesson Generation:** AI-driven extraction of core concepts from developer topics.
+- **YouTube Automation Studio:**
+    - **Writer & Harsh Critic Workflow:** Industry-leading script generation that iterates between a creative writer and a harsh reviewer to maximize "click confirmation" and viewer retention.
+    - **Shorts Pipeline:** Fully automated rendering and YouTube uploading for 60-second coding clips.
+    - **Long-Form Scaffold:** Architecture for creating high-RPM "Browseable" storytelling content.
+- **Visual Content Creation:** Automated video rendering for lesson material.
+- **Progress Tracking:** Comprehensive learner journey monitoring.
+
+## YouTube Automation Strategies
+
+This project implements advanced strategies from the YouTube Automation Masterclass:
+- **Browseable Content Focus:** Prioritizing high-hook content over simple SEO-searchable terms.
+- **US Audience Optimization:** Culture-specific phrasing and American-accented voice cloning for maximum RPM.
+- **Video Packaging:** Data-driven title and thumbnail text generation integrated into the script workflow.
 
 ## Contributing
 
