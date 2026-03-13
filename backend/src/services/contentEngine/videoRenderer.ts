@@ -267,16 +267,21 @@ const generateTextImage = (text: string, outputPath: string) => {
 
   // Draw translucent dark box behind text for readability
   const metrics = ctx.measureText(text);
-  const boxWidth = metrics.width + 60;
-  const boxHeight = fontSize + 40;
+  const padding = 40;
+  const boxWidth = metrics.width + padding * 2;
+  const boxHeight = fontSize + padding;
   const boxX = (width - boxWidth) / 2;
   const boxY = (height - boxHeight) / 2;
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-  // Round rect simulation
+  // Use a slightly more organic shadow/glow instead of a solid box
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
   ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
 
-  // Draw text
+  // Draw text with a strong outline/glow for premium feel
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'black';
+  ctx.strokeText(text, width / 2, height / 2);
+  
   ctx.fillStyle = 'white';
   ctx.fillText(text, width / 2, height / 2);
 

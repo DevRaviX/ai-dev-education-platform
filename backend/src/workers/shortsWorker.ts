@@ -3,7 +3,7 @@ import fs from 'fs';
 import { generateShortsScript } from '../services/shorts/scriptEngine';
 import { generateAudioFiles } from '../services/shorts/audioEngine';
 import { generateVisuals } from '../services/shorts/visualEngine';
-import { renderShort } from '../services/shorts/renderEngine';
+import { renderShort, renderDraftPreview, CaptionStyleConfig } from '../services/shorts/renderEngine';
 import { uploadToYouTube } from '../services/youtubeService';
 import { ScriptOutput } from '../services/shorts/scriptEngine';
 
@@ -38,7 +38,11 @@ export const processAutomatedShort = async (
     topic: string, 
     providedScript?: ScriptOutput, 
     providedJobId?: string,
-    options: { skipUpload?: boolean } = {}
+    options: { 
+        skipUpload?: boolean;
+        style?: 'classic' | 'premium';
+        captionStyle?: CaptionStyleConfig;
+    } = {}
 ): Promise<string | { videoPath: string, videoUrl: string }> => {
     // 1. Setup workspace
     const jobId = providedJobId || `job_${Date.now()}`;
@@ -79,7 +83,11 @@ export const processAutomatedShort = async (
         // 5. Render Video
         console.log(`[ShortsWorker ${jobId}] Rendering final video...`);
         updateJobStatus(workDir, { ...baseStatus, status: 'rendering', progress: 75, message: 'Compositing final video...' } as JobStatus);
-        const renderResult = await renderShort(audioResults.length, workDir, 'automated_short.mp4');
+        const renderResult = await renderShort(
+            audioResults.length, workDir, 'automated_short.mp4',
+            options.style || 'premium',
+            options.captionStyle
+        );
         const localVideoUrl = `http://localhost:${process.env.PORT || 3001}/public/temp_shorts/${jobId}/automated_short.mp4`;
 
         if (options.skipUpload) {
@@ -94,16 +102,13 @@ export const processAutomatedShort = async (
         const youtubeUrl = await uploadToYouTube({
             videoPath: renderResult.finalVideoPath,
             title: `${script.title} #shorts #coding #ai`,
-            description: `${script.hook.text}\n\n${script.body.map((b: any) => b.text).join('\n')}\n\n#shorts #technology #automation #aitips`,
+            description: `${script.hooks[0].text}\n\n${script.body.map((b: any) => b.text).join('\n')}\n\n#shorts #technology #automation #aitips`,
             tags: ['shorts', 'coding', 'ai', 'facts', 'technology'],
             privacyStatus: 'public'
         });
 
         console.log(`[ShortsWorker ${jobId}] Job completed! YouTube URL: ${youtubeUrl}`);
         updateJobStatus(workDir, { ...baseStatus, status: 'completed', progress: 100, message: 'Done!', resultUrl: youtubeUrl, videoUrl: localVideoUrl } as JobStatus);
-        
-        // Optional: Cleanup work directory
-        // fs.rmSync(workDir, { recursive: true, force: true });
         
         return youtubeUrl;
     } catch (error: any) {

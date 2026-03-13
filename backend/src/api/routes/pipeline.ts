@@ -9,8 +9,14 @@ import Lesson from '../../models/Lesson';
 import fs from 'fs';
 import path from 'path';
 import { processAutomatedShort, getJobStatus, uploadRenderedShort } from '../../workers/shortsWorker';
+import { videoQueue } from '../../workers/videoQueue';
 import { generateShortsScript } from '../../services/shorts/scriptEngine';
 import { generateLongFormScript } from '../../services/long/storyEngine';
+import { generateSingleVisual } from '../../services/shorts/visualEngine';
+import { renderScene, renderFinalVideo, renderDraftPreview, CaptionStyleConfig } from '../../services/shorts/renderEngine';
+import { generateAudioFiles } from '../../services/shorts/audioEngine';
+import { generateVisuals } from '../../services/shorts/visualEngine';
+import { schedulePublish, getScheduledPosts, cancelScheduledPost } from '../../services/scheduleService';
 
 const router = Router();
 
@@ -197,7 +203,7 @@ router.post('/generate-long-script', async (req: Request, res: Response) => {
  */
 router.post('/render-from-script', async (req: Request, res: Response) => {
   try {
-    const { topic, script } = req.body;
+    const { topic, script, style, captionStyle } = req.body;
     if (!script) {
         return res.status(400).json({ error: 'Missing script in request body' });
     }
@@ -205,9 +211,16 @@ router.post('/render-from-script', async (req: Request, res: Response) => {
     const jobId = `job_interactive_${Date.now()}`;
     const targetTopic = topic || "Custom Script Render";
     
-    // Process in the background using the provided script and SKIP upload
-    processAutomatedShort(targetTopic, script, jobId, { skipUpload: true }).catch(err => {
-        console.error(`[Pipeline] Manual generation failed:`, err);
+    // Add to the BullMQ queue for background processing
+    await videoQueue.add(`render_${jobId}`, {
+        topic: targetTopic,
+        script,
+        jobId,
+        options: { 
+            skipUpload: true,
+            style: style || 'premium',
+            captionStyle: captionStyle || undefined,
+        }
     });
 
     res.json({ success: true, jobId, message: 'Render started.' });
@@ -307,6 +320,179 @@ router.delete('/library/:jobId', async (req: Request, res: Response) => {
         res.json({ success: true, message: 'Draft deleted' });
     } catch (err: any) {
          res.status(500).json({ error: 'Failed to delete draft', message: err.message });
+    }
+});
+
+/**
+ * POST /api/pipeline/swap-visual
+ * Interactive Step: Regenerate a specific visual for a scene.
+ */
+router.post('/swap-visual', async (req: Request, res: Response) => {
+    try {
+        const { jobId, sceneIndex, keyword, style } = req.body;
+        if (!jobId || sceneIndex === undefined) {
+            return res.status(400).json({ error: 'Missing jobId or sceneIndex' });
+        }
+
+        const workDir = path.join(process.cwd(), 'temp_shorts_jobs', jobId);
+        if (!fs.existsSync(workDir)) {
+            return res.status(404).json({ error: 'Job directory not found' });
+        }
+
+        console.log(`[Pipeline] Swapping visual for Job ${jobId}, Scene ${sceneIndex} with keyword: ${keyword}`);
+        
+        // 1. Generate new visual
+        await generateSingleVisual(keyword, workDir, sceneIndex);
+        
+        // 2. Re-render specific scene
+        const scenePath = await renderScene(sceneIndex, workDir, style || 'premium');
+        
+        // 3. Re-concatenate all scenes
+        // Find all existing rendered scenes in order
+        const files = fs.readdirSync(workDir);
+        const sceneFiles = files
+            .filter(f => f.startsWith('rendered_scene_') && f.endsWith('.mp4'))
+            .sort((a, b) => {
+                const idxA = parseInt(a.split('_')[2]);
+                const idxB = parseInt(b.split('_')[2]);
+                return idxA - idxB;
+            })
+            .map(f => path.join(workDir, f));
+
+        const outputFilename = `final_${jobId}.mp4`;
+        const finalVideoPath = await renderFinalVideo(sceneFiles, workDir, outputFilename);
+        
+        // Update status.json if it exists
+        const statusFile = path.join(workDir, 'status.json');
+        if (fs.existsSync(statusFile)) {
+            const status = JSON.parse(fs.readFileSync(statusFile, 'utf-8'));
+            status.lastUpdated = Date.now();
+            status.videoUrl = `http://localhost:${process.env.PORT || 3001}/public/videos/temp/${outputFilename}`;
+            
+            // Also copy the final video to the public temp dir for immediate viewing
+            const publicTempDir = path.join(process.cwd(), 'public/videos/temp');
+            if (!fs.existsSync(publicTempDir)) fs.mkdirSync(publicTempDir, { recursive: true });
+            fs.copyFileSync(finalVideoPath, path.join(publicTempDir, outputFilename));
+            
+            fs.writeFileSync(statusFile, JSON.stringify(status, null, 2));
+        }
+
+        res.json({ 
+            success: true, 
+            message: 'Visual swapped and video re-rendered',
+            videoUrl: `http://localhost:${process.env.PORT || 3001}/public/videos/temp/${outputFilename}`
+        });
+    } catch (err: any) {
+        console.error('[Pipeline] Swap Visual failed:', err);
+        res.status(500).json({ error: 'Failed to swap visual', message: err.message });
+    }
+});
+
+/**
+ * POST /api/pipeline/preview
+ * Draft Preview: Generate a fast, low-res preview of the first 2 scenes.
+ * Uses 360x640, CRF 40, ultrafast — renders in ~2-3 seconds.
+ */
+router.post('/preview', async (req: Request, res: Response) => {
+    try {
+        const { topic, script, style, captionStyle } = req.body;
+        if (!script) {
+            return res.status(400).json({ error: 'Missing script in request body' });
+        }
+
+        const jobId = `preview_${Date.now()}`;
+        const workDir = path.join(process.cwd(), 'temp_shorts_jobs', jobId);
+        if (!fs.existsSync(workDir)) fs.mkdirSync(workDir, { recursive: true });
+
+        console.log(`[Preview] Starting draft preview for: ${topic || script.title}`);
+
+        // 1. Generate audio for first 2 scenes
+        const audioResults = await generateAudioFiles(script, workDir);
+
+        // 2. Fetch visuals for first 2 scenes  
+        const previewKeywords = audioResults.slice(0, 2).map(a => a.keyword);
+        await generateVisuals(previewKeywords, workDir);
+
+        // 3. Fast draft render (360x640, CRF 40, ultrafast)
+        const previewSceneCount = Math.min(audioResults.length, 2);
+        const result = await renderDraftPreview(
+            previewSceneCount, workDir,
+            style || 'premium',
+            captionStyle || undefined
+        );
+
+        const previewUrl = `http://localhost:${process.env.PORT || 3001}/public/temp_shorts/${jobId}/draft_preview.mp4`;
+
+        res.json({ 
+            success: true, 
+            previewUrl,
+            previewPath: result.finalVideoPath,
+            jobId,
+            message: 'Draft preview generated' 
+        });
+    } catch (err: any) {
+        console.error('[Preview] Error:', err);
+        res.status(500).json({ error: 'Failed to generate preview', message: err.message });
+    }
+});
+
+/**
+ * POST /api/pipeline/schedule
+ * Schedule a rendered video for future publish using BullMQ delayed jobs.
+ */
+router.post('/schedule', async (req: Request, res: Response) => {
+    try {
+        const { jobId, publishAt, platform, title, bodyText } = req.body;
+        if (!jobId || !publishAt || !title) {
+            return res.status(400).json({ error: 'Missing required fields: jobId, publishAt, title' });
+        }
+
+        const publishDate = new Date(publishAt);
+        if (publishDate <= new Date()) {
+            return res.status(400).json({ error: 'publishAt must be in the future' });
+        }
+
+        const scheduledPost = await schedulePublish({
+            jobId,
+            publishAt: publishDate,
+            platform: platform || 'youtube',
+            title,
+            bodyText: bodyText || '',
+        });
+
+        res.json({ 
+            success: true, 
+            scheduledPost,
+            message: `Scheduled for ${publishDate.toISOString()}` 
+        });
+    } catch (err: any) {
+        res.status(500).json({ error: 'Failed to schedule', message: err.message });
+    }
+});
+
+/**
+ * GET /api/pipeline/schedule
+ * List all scheduled posts.
+ */
+router.get('/schedule', async (_req: Request, res: Response) => {
+    try {
+        const posts = await getScheduledPosts();
+        res.json(posts);
+    } catch (err: any) {
+        res.status(500).json({ error: 'Failed to fetch schedule', message: err.message });
+    }
+});
+
+/**
+ * DELETE /api/pipeline/schedule/:id
+ * Cancel a pending scheduled post.
+ */
+router.delete('/schedule/:id', async (req: Request, res: Response) => {
+    try {
+        const post = await cancelScheduledPost(req.params.id);
+        res.json({ success: true, post, message: 'Scheduled post cancelled' });
+    } catch (err: any) {
+        res.status(400).json({ error: err.message });
     }
 });
 
